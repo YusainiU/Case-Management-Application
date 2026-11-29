@@ -111,6 +111,14 @@ class ReconcilePackageMigrationHistory extends Command
         $aliases['2026_08_02_102341_notification_attempts'] = '2026_08_02_102341_create_notification_attempts_table';
         $aliases['2026_08_03_135227_notification_attachments'] = '2026_08_03_135227_create_notification_attachments_table';
 
+        // Laravel records migration basenames without the PHP extension.
+        // Retain the original aliases for legacy repositories that include it.
+        foreach ($aliases as $legacy => $target) {
+            if (str_ends_with($legacy, '.php')) {
+                $aliases[substr($legacy, 0, -4)] = $target;
+            }
+        }
+
         $recorded = DB::table('migrations')->pluck('migration')->all();
         $recordedSet = array_fill_keys($recorded, true);
         $changes = [];
