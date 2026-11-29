@@ -34,6 +34,7 @@ return new class extends Migration
     {
         if (Schema::hasColumn('task_logs', 'response_to_internal_comment')) {
             Schema::table('task_logs', function (Blueprint $table) {
+                $table->dropForeign(['response_to_internal_comment']);
                 $table->dropColumn('response_to_internal_comment');
             });
         }

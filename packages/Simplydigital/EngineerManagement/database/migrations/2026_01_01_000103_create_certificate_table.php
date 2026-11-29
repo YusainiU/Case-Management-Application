@@ -1,7 +1,5 @@
 <?php
 
-namespace Simplydigital\EngineerManagement\Database\Migrations;
-
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -15,15 +13,18 @@ return new class extends Migration
      */
     public function up()
     {
-        if (! Schema::hasTable('skills')) {
-            Schema::create('skills', function (Blueprint $table) {
+        if (! Schema::hasTable('certificates')) {
+            Schema::create('certificates', function (Blueprint $table) {
+
                 $table->bigIncrements('id');
                 $table->timestamps();
-                $table->string('number')->unique();
-                $table->string('description')->nullable();
-                $table->text('skills')->nullable();
+                $table->string('number');
+                $table->string('name');
+                $table->string('type'); // Training|Professional|Academic
+                $table->string('issued_by')->nullable();
                 $table->boolean('active')->default(true);
                 $table->softDeletes();
+
             });
         }
     }
@@ -35,6 +36,6 @@ return new class extends Migration
      */
     public function down()
     {
-        Schema::dropIfExists('skills');
+        Schema::dropIfExists('certificates');
     }
 };

@@ -20,7 +20,7 @@ return new class extends Migration
             return;
         }
 
-        $foreignKeyExists = DB::table(
+        $foreignKeyExists = DB::getDriverName() === 'mysql' && DB::table(
             'information_schema.KEY_COLUMN_USAGE'
         )
             ->where('TABLE_SCHEMA', DB::getDatabaseName())

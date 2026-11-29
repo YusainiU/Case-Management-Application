@@ -47,7 +47,7 @@ class UserManagementServiceProvider extends ServiceProvider
         $this->loadRoutes();
         $this->registerBladeComponents();
         $this->registerLivewireComponents();
-        $this->publishMigrations();
+        $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
         $this->publishConfig();
         $this->publishResources();
         $this->loadPolicies();
@@ -77,15 +77,6 @@ class UserManagementServiceProvider extends ServiceProvider
     {
         $this->loadRoutesFrom(__DIR__.'/../Routes/web.php');
 
-    }
-
-    public function publishMigrations()
-    {
-        $this->publishes([
-            __DIR__.'/../Database/migrations/1_create_users_details_table.stub' => database_path('migrations/'.date('Y_m_d_His', time()).'_create_users_details_table.php'),
-            __DIR__.'/../Database/migrations/2_create_users_statuses_table.stub' => database_path('migrations/'.date('Y_m_d_His', time()).'_create_users_statuses_table.php'),
-            __DIR__.'/../Database/migrations/3_add_identification_field_to_user_details_table.stub' => database_path('migrations/'.date('Y_m_d_His', time()).'_create_users_roles_table.php'),
-        ]);
     }
 
     public function publishResources()
