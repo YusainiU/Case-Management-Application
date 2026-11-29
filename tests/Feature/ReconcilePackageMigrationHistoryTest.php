@@ -1,0 +1,74 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class ReconcilePackageMigrationHistoryTest extends TestCase
+{
+    public function test_legacy_aliases_are_reconciled_without_schema_changes(): void
+    {
+        config(['database.connections.reconciliation_test' => [
+            'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '',
+        ]]);
+        $original = DB::getDefaultConnection();
+        DB::setDefaultConnection('reconciliation_test');
+
+        try {
+            Schema::create('migrations', function (Blueprint $table): void {
+                $table->increments('id');
+                $table->string('migration');
+                $table->integer('batch');
+            });
+
+            $groups = [
+                '2026_01_02_000027_add_response_to_internal_comment_to_task_logs_table' => [
+                    '2026_06_10_084924_add_response_to_internal_comment_to_table_task_logs',
+                    '27_add_response_to_internal_comment_to_table_task_logs',
+                ],
+                '2026_01_02_000031_add_active_to_task_site_visits_table' => [
+                    '2026_07_01_113119_add_active_to_task_site_visits_table',
+                    '31_add_active_to_task_site_visits_table',
+                ],
+                '2026_01_02_000032_add_remaining_fix_time_to_sla_task_pauses_table' => [
+                    '2026_07_02_102916_add_remaining_fix_time_to_sla_task_pause_table',
+                    '32_add_remaining_fix_time_to_sla_task_pause_table',
+                ],
+                '2026_01_02_000024_create_task_logs_table' => [
+                    '2026_05_01_113634_create_task_logs_table',
+                    '24_create_task_logs_table',
+                ],
+            ];
+
+            foreach ($groups as $aliases) {
+                foreach ($aliases as $alias) {
+                    DB::table('migrations')->insert(['migration' => $alias, 'batch' => 1]);
+                }
+            }
+            DB::table('migrations')->insert(['migration' => 'unrelated_migration', 'batch' => 2]);
+            $before = DB::table('migrations')->orderBy('id')->get()->toArray();
+
+            $this->artisan('migrations:reconcile-packages')->assertExitCode(0);
+            $this->assertEquals($before, DB::table('migrations')->orderBy('id')->get()->toArray());
+
+            $this->artisan('migrations:reconcile-packages', ['--apply' => true])->assertExitCode(0);
+            $this->assertEqualsCanonicalizing(
+                [...array_keys($groups), 'unrelated_migration'],
+                DB::table('migrations')->pluck('migration')->all()
+            );
+            $this->assertSame(4, DB::table('migrations')->where('batch', 1)->count());
+            $this->assertSame(1, DB::table('migrations')->where('batch', 2)->count());
+            $this->assertFalse(Schema::hasTable('task_logs'));
+
+            $after = DB::table('migrations')->orderBy('id')->get()->toArray();
+            $this->artisan('migrations:reconcile-packages', ['--apply' => true])->assertExitCode(0);
+            $this->assertEquals($after, DB::table('migrations')->orderBy('id')->get()->toArray());
+        } finally {
+            DB::setDefaultConnection($original);
+            DB::purge('reconciliation_test');
+        }
+    }
+}
