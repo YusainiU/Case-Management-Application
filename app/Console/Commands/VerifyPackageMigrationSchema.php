@@ -54,12 +54,12 @@ class VerifyPackageMigrationSchema extends Command
                 return self::FAILURE;
             }
 
-            $tables = fn ($schema) => array_values(array_filter(
-                array_column($schema->getTables(), 'name'),
+            $tables = fn ($schema, $database) => array_values(array_filter(
+                array_unique(array_column($schema->getTables($database), 'name')),
                 fn ($table) => $table !== 'migrations'
             ));
-            $actualTables = $tables($actual);
-            $expectedTables = $tables($expected);
+            $actualTables = $tables($actual, $current->getDatabaseName());
+            $expectedTables = $tables($expected, $other->getDatabaseName());
             $issues = 0;
             foreach (array_diff($expectedTables, $actualTables) as $table) {
                 $this->error("Missing table: {$table}");
@@ -71,8 +71,8 @@ class VerifyPackageMigrationSchema extends Command
             }
             foreach (array_intersect($expectedTables, $actualTables) as $table) {
                 foreach (['getColumns', 'getIndexes', 'getForeignKeys'] as $method) {
-                    $left = $this->normalise($actual->{$method}($table));
-                    $right = $this->normalise($expected->{$method}($table));
+                    $left = $this->normalise($actual->{$method}($table), $current->getDatabaseName());
+                    $right = $this->normalise($expected->{$method}($table), $other->getDatabaseName());
                     if ($left !== $right) {
                         $this->error("Schema mismatch: {$table} ({$method})");
                         foreach (array_diff(array_keys($right), array_keys($left)) as $key) {
@@ -107,10 +107,13 @@ class VerifyPackageMigrationSchema extends Command
         }
     }
 
-    private function normalise(array $items): array
+    private function normalise(array $items, string $database): array
     {
         $result = [];
         foreach ($items as $item) {
+            if (isset($item['foreign_schema']) && $item['foreign_schema'] === $database) {
+                $item['foreign_schema'] = null;
+            }
             ksort($item);
             $result[$item['name']] = $item;
         }
