@@ -192,6 +192,10 @@ cd "$project"
 ok "Project checkout ready: $project"
 
 step '3/5 — Install PHP and JavaScript dependencies'
+info "Inherited installation umask: $(umask)"
+if [[ "$(umask)" == '0077' ]]; then
+  warn 'Private installation permissions are suitable for local use, but a separate web server account may need explicit group access.'
+fi
 say 'Running composer install (not composer update) to respect composer.lock.'
 if ! composer install --no-interaction --prefer-dist; then
   fail "Composer install failed. Read the error above (often missing extensions, PHP incompatibility, or dependency access). After fixing it, rerun the script and choose the existing clone."
@@ -277,7 +281,18 @@ else
   ok 'Existing APP_KEY preserved.'
 fi
 
-step '5/5 — Finish setup manually'
+step '5/5 — Verify local permissions and finish setup manually'
+for file in artisan vendor/autoload.php public/index.php public/build/manifest.json .env; do
+  [[ -f "$file" && -r "$file" ]] || fail "Required file missing or unreadable: $file"
+done
+for directory in storage bootstrap/cache; do
+  [[ -d "$directory" && -r "$directory" && -w "$directory" && -x "$directory" ]] || fail "Required directory is not accessible and writable: $directory"
+done
+if ! php -r 'require "vendor/autoload.php";'; then
+  fail 'Composer autoload verification failed.'
+fi
+ok 'Local file permissions and Composer autoload verified.'
+warn 'Local checks do not verify access by a separate web server account. Configure and verify server permissions before deploying.'
 cat <<'INSTALLER_NEXT_STEPS'
 
 NEXT STEPS — perform these from your project directory:
