@@ -6,7 +6,7 @@ set -Eeuo pipefail
 readonly REPO_URL='https://github.com/YusainiU/Case-Management-Application.git'
 readonly DEFAULT_DIR='Case-Management-Application'
 readonly DEFAULT_BRANCH='main'
-readonly SCRIPT_NAME="$(basename "$0")"
+readonly SCRIPT_NAME="${0##*/}"
 
 if [[ -t 1 ]]; then
   RED=$'\033[31m'; GREEN=$'\033[32m'; YELLOW=$'\033[33m'; BLUE=$'\033[34m'; RESET=$'\033[0m'
@@ -78,7 +78,7 @@ report_missing() {
   say "  Install guidance: $guidance"
 }
 check_tool() {
-  local name="$1" required="$2" detected="$3" guidance="$4"
+  local name="$1" required="$2" guidance="$3"
   if ! command -v "$name" >/dev/null 2>&1; then
     report_missing "$name" "$required" "$guidance"; return
   fi
@@ -112,11 +112,11 @@ step '1/5 — Host prerequisites'
 say 'Target: Laravel 13 (PHP 8.3+) and Vite 8 (Node 20.19.x or 22.12+).'
 say 'No changes will be made until ALL preflight checks pass.'
 say ''
-check_tool git '2.20.0' '' 'Ubuntu: sudo apt install git'
-check_tool php '8.3.0' '' 'Install PHP 8.3+ CLI and the extensions listed below (your Ubuntu package source may vary).'
-check_tool composer '2.0.0' '' 'Install Composer 2 from https://getcomposer.org/download/'
-check_tool node '22.12.0' '' 'Install a compatible Node release from https://nodejs.org/ or nvm.'
-check_tool npm '10.0.0' '' 'Install npm 10+ alongside a compatible Node release.'
+check_tool git '2.20.0' 'Ubuntu: sudo apt install git'
+check_tool php '8.3.0' 'Install PHP 8.3+ CLI and the extensions listed below (your Ubuntu package source may vary).'
+check_tool composer '2.0.0' 'Install Composer 2 from https://getcomposer.org/download/'
+check_tool node '22.12.0' 'Install a compatible Node release from https://nodejs.org/ or nvm.'
+check_tool npm '10.0.0' 'Install npm 10+ alongside a compatible Node release.'
 if ! command -v unzip >/dev/null 2>&1; then
   report_missing unzip 'command-line unzip' 'Ubuntu: sudo apt install unzip'
 else
@@ -128,6 +128,7 @@ if command -v php >/dev/null 2>&1; then
   # documented MySQL setup. More package-specific requirements are checked
   # by Composer itself during the dependency installation.
   for ext in bcmath ctype curl dom fileinfo filter intl mbstring openssl pdo pdo_mysql simplexml tokenizer xml xmlwriter zip; do
+    # shellcheck disable=SC2016
     if php -r 'exit(extension_loaded($argv[1]) ? 0 : 1);' "$ext" 2>/dev/null; then
       ok "PHP extension: $ext"
     else
@@ -157,7 +158,7 @@ fi
 step '2/5 — Clone repository'
 read -r -p "Directory name [${DEFAULT_DIR}]: " dirname
 dirname="${dirname:-$DEFAULT_DIR}"
-if [[ -z "$dirname" || "$dirname" == '.' || "$dirname" == '..' || "$dirname" == *'/'* || "$dirname" == *'\\'* || "$dirname" == *$'\n'* ]]; then
+if [[ -z "$dirname" || "$dirname" == '.' || "$dirname" == '..' || "$dirname" == *'/'* || "$dirname" == *\\* || "$dirname" == *$'\n'* ]]; then
   fail 'Directory must be a single folder name with no slash or parent traversal.'
 fi
 read -r -p "Git branch [${DEFAULT_BRANCH}] (Main: main): " branch
@@ -191,6 +192,10 @@ cd "$project"
 ok "Project checkout ready: $project"
 
 step '3/5 — Install PHP and JavaScript dependencies'
+info "Inherited installation umask: $(umask)"
+if [[ "$(umask)" == '0077' ]]; then
+  warn 'Private installation permissions are suitable for local use, but a separate web server account may need explicit group access.'
+fi
 say 'Running composer install (not composer update) to respect composer.lock.'
 if ! composer install --no-interaction --prefer-dist; then
   fail "Composer install failed. Read the error above (often missing extensions, PHP incompatibility, or dependency access). After fixing it, rerun the script and choose the existing clone."
@@ -213,6 +218,7 @@ fi
 ok 'Composer dependencies, npm dependencies, and frontend build completed.'
 
 step '4/5 — Prepare Laravel environment (no secrets requested)'
+(
 umask 077
 if [[ -f .env ]]; then
   warn '.env already exists. Keeping it unchanged.'
@@ -264,6 +270,8 @@ ENVFILE
   fi
 fi
 
+)
+
 if ! grep -Eq '^APP_KEY=base64:' .env; then
   say 'Generating APP_KEY for this local installation.'
   if ! php artisan key:generate --no-interaction; then
@@ -273,8 +281,19 @@ else
   ok 'Existing APP_KEY preserved.'
 fi
 
-step '5/5 — Finish setup manually'
-cat <<'NEXT'
+step '5/5 — Verify local permissions and finish setup manually'
+for file in artisan vendor/autoload.php public/index.php public/build/manifest.json .env; do
+  [[ -f "$file" && -r "$file" ]] || fail "Required file missing or unreadable: $file"
+done
+for directory in storage bootstrap/cache; do
+  [[ -d "$directory" && -r "$directory" && -w "$directory" && -x "$directory" ]] || fail "Required directory is not accessible and writable: $directory"
+done
+if ! php -r 'require "vendor/autoload.php";'; then
+  fail 'Composer autoload verification failed.'
+fi
+ok 'Local file permissions and Composer autoload verified.'
+warn 'Local checks do not verify access by a separate web server account. Configure and verify server permissions before deploying.'
+cat <<'INSTALLER_NEXT_STEPS'
 
 NEXT STEPS — perform these from your project directory:
 
@@ -317,5 +336,5 @@ NEXT STEPS — perform these from your project directory:
 
   IMPORTANT: AI Assistant actions use queues and may incur external provider
   charges. Keep AI execution flags off until explicitly configured.
-NEXT
+INSTALLER_NEXT_STEPS
 ok "Initial guided setup complete: $project"
