@@ -41,11 +41,40 @@ class ReconcilePackageMigrationHistoryTest extends TestCase
                     '2026_05_01_113634_create_task_logs_table',
                     '24_create_task_logs_table',
                 ],
+                '2026_01_01_000010_create_users_details_table' => [
+                    '2026_02_18_154847_create_users_details_table',
+                    '2026_10_13_112210_create_users_details_table',
+                ],
+                '2026_01_01_000100_create_engineer_management_table' => [
+                    '2025_12_22_104411_create_engineer_management_table',
+                    '2026_10_21_185127_create_engineer_management_table',
+                    '2026_10_21_191002_create_engineer_management_table',
+                ],
+                '2026_01_01_000101_create_skills_table' => [
+                    '2025_12_22_104412_create_skills_table',
+                    '2026_10_21_185128_create_skills_table',
+                    '2026_10_21_191003_create_skills_table',
+                ],
+                '2026_01_01_000102_create_engineer_skills_table' => [
+                    '2025_12_22_104413_create_engineer_skills_table',
+                    '2026_10_21_185129_create_engineer_skills_table',
+                    '2026_10_21_191004_create_engineer_skills_table',
+                ],
+                '2026_01_01_000103_create_certificate_table' => [
+                    '2025_12_22_104414_create_certificate_table',
+                    '2026_10_21_185130_create_certificate_table',
+                    '2026_10_21_191005_create_certificate_table',
+                ],
+                '2026_01_01_000104_create_engineer_certification_table' => [
+                    '2025_12_22_104415_create_engineer_certification_table',
+                    '2026_10_21_185131_create_engineer_certification_table',
+                    '2026_10_21_191006_create_engineer_certification_table',
+                ],
             ];
 
             foreach ($groups as $aliases) {
                 foreach ($aliases as $alias) {
-                    DB::table('migrations')->insert(['migration' => $alias, 'batch' => 1]);
+                    DB::table('migrations')->insert(['migration' => $alias, 'batch' => str_starts_with($alias, '2026_10_13') ? 15 : (str_starts_with($alias, '2026_10_21') ? 16 : 1)]);
                 }
             }
             DB::table('migrations')->insert(['migration' => 'unrelated_migration', 'batch' => 2]);
@@ -67,6 +96,14 @@ class ReconcilePackageMigrationHistoryTest extends TestCase
                 '--apply' => true, '--confirm-database' => ':memory:',
             ])->assertExitCode(1);
             $this->assertEquals($before, DB::table('migrations')->orderBy('id')->get()->toArray());
+
+            DB::table('migrations')->insert(['migration' => 'unknown_production_migration', 'batch' => 19]);
+            $unknownBefore = DB::table('migrations')->orderBy('id')->get()->toArray();
+            $this->artisan('migrations:reconcile-packages', [
+                '--apply' => true, '--confirm-database' => ':memory:',
+            ])->expectsOutput('Unrecognised, missing or duplicate migration history. No changes made.')->assertExitCode(1);
+            $this->assertEquals($unknownBefore, DB::table('migrations')->orderBy('id')->get()->toArray());
+            DB::table('migrations')->where('migration', 'unknown_production_migration')->delete();
 
             // Exercise bookkeeping with a mocked schema verifier, not a real MySQL backup.
             $dir = sys_get_temp_dir().'/reconcile-'.bin2hex(random_bytes(8));
@@ -94,7 +131,8 @@ class ReconcilePackageMigrationHistoryTest extends TestCase
                 [...array_keys($groups), 'unrelated_migration'],
                 DB::table('migrations')->pluck('migration')->all()
             );
-            $this->assertSame(4, DB::table('migrations')->where('batch', 1)->count());
+            $this->assertSame(10, DB::table('migrations')->where('batch', 1)->count());
+            $this->assertSame(0, DB::table('migrations')->whereIn('batch', [15, 16])->count());
             $this->assertSame(1, DB::table('migrations')->where('batch', 2)->count());
             $this->assertFalse(Schema::hasTable('task_logs'));
 

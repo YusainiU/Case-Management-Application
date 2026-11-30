@@ -65,6 +65,14 @@ class ReconcilePackageMigrationHistory extends Command
             '2026_07_02_102916_add_remaining_fix_time_to_sla_task_pause_table.php' => '2026_01_02_000032_add_remaining_fix_time_to_sla_task_pauses_table',
         ];
 
+        // Prefer the original historical aliases when retaining migration batches.
+        $aliases['2026_10_13_112210_create_users_details_table'] = $prefixes['users_details'];
+        $aliases['2026_10_21_191002_create_engineer_management_table'] = $prefixes['engineer_management'];
+        $aliases['2026_10_21_191003_create_skills_table'] = $prefixes['skills'];
+        $aliases['2026_10_21_191004_create_engineer_skills_table'] = $prefixes['engineer_skills'];
+        $aliases['2026_10_21_191005_create_certificate_table'] = $prefixes['certificate'];
+        $aliases['2026_10_21_191006_create_engineer_certification_table'] = $prefixes['engineer_certification'];
+
         for ($n = 10; $n <= 33; $n++) {
             $names = [
                 10 => 'create_customer_table', 12 => 'create_customer_contact_table',
