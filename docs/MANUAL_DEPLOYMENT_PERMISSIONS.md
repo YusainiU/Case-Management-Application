@@ -21,6 +21,20 @@ Coordinate with the automated deployment and other operators. Avoid concurrent d
 
 This is an in-place update, not atomic deployment. Back up configuration, application state and database as appropriate before updating. A failure may leave a partially updated checkout; investigate before retrying. Do not restore a shared database merely to undo a code update. Verify HTTP, login and key application functions after success.
 
+## Recovering permissions
+
+If Apache reports permission denied or HTTP 500 after an update, inspect the Apache error log first. For an independent manual checkout, run as its owner:
+
+```bash
+bash scripts/restore-permissions.sh
+```
+
+Accept or enter the owner and absolute application directory, verify the displayed target, and type RESTORE. The script requires sudo, PHP 8.5, www-data, installed Composer dependencies and compiled assets. It checks parent directory traversal before modifying permissions. It does not change parent directory permissions; investigate inaccessible ancestors with `namei -l` rather than opening your home directory broadly.
+
+The script repairs group access to source and dependencies, grants group write access to storage and bootstrap/cache, sets .env to 0640, and checks Composer autoload and Laravel startup as www-data. It does not install dependencies, build assets or run migrations. Confirm all target directories are exclusive to this checkout and not shared or bind-mounted. Do not use it on the automated release tree. It adds required access rather than comprehensively auditing existing permissions or ACLs.
+
+Database migration verification is optional (default No). Select Yes only when the intended database is configured and available. Exit status 2 means permission checks passed but optional database verification failed. Other failures may leave partially repaired permissions. Verify browser access afterwards.
+
 ## Validation
 
 From a disposable local development checkout run:
@@ -29,6 +43,6 @@ From a disposable local development checkout run:
 bash tests/installer/permissions-smoke.sh
 ```
 
-These checks cover syntax, ShellCheck, argument rejection, path rejection and installer prerequisites. They do not exercise a complete installation or privileged update. Rehearse a full installation and deployment in an isolated environment before relying on the updater.
+These checks cover syntax, ShellCheck, argument rejection (including the recovery script), path rejection and installer prerequisites. They do not exercise a complete installation or privileged update. Rehearse a full installation and deployment in an isolated environment before relying on the updater.
 
 If Apache returns HTTP 500, inspect its error log and test autoload and Artisan as www-data. Permission denied errors require checking directory traversal and file readability, not indiscriminately granting write access.
