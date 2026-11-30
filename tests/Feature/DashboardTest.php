@@ -16,12 +16,19 @@ class DashboardTest extends TestCase
         $response->assertRedirect(route('login'));
     }
 
-    public function test_authenticated_users_can_visit_the_dashboard(): void
+    public function test_authorized_users_can_visit_the_dashboard(): void
     {
         $user = User::factory()->create();
+        \Spatie\Permission\Models\Permission::findOrCreate('case.view', 'web');
+        $user->givePermissionTo('case.view');
         $this->actingAs($user);
 
         $response = $this->get(route('dashboard'));
         $response->assertStatus(200);
+    }
+    public function test_users_without_case_permission_cannot_visit_dashboard(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('dashboard'))->assertForbidden();
     }
 }
