@@ -38,12 +38,6 @@ class ReconcilePackageMigrationHistory extends Command
         ];
 
         $aliases = [
-            '2026_10_13_112210_create_users_details_table' => $prefixes['users_details'],
-            '2026_10_21_191002_create_engineer_management_table' => $prefixes['engineer_management'],
-            '2026_10_21_191003_create_skills_table' => $prefixes['skills'],
-            '2026_10_21_191004_create_engineer_skills_table' => $prefixes['engineer_skills'],
-            '2026_10_21_191005_create_certificate_table' => $prefixes['certificate'],
-            '2026_10_21_191006_create_engineer_certification_table' => $prefixes['engineer_certification'],
             '2025_12_22_104411_create_engineer_management_table' => $prefixes['engineer_management'],
             '2025_12_22_104412_create_skills_table' => $prefixes['skills'],
             '2025_12_22_104413_create_engineer_skills_table' => $prefixes['engineer_skills'],
@@ -70,6 +64,14 @@ class ReconcilePackageMigrationHistory extends Command
             '2026_07_01_113119_add_active_to_task_site_visits_table.php' => '2026_01_02_000031_add_active_to_task_site_visits_table',
             '2026_07_02_102916_add_remaining_fix_time_to_sla_task_pause_table.php' => '2026_01_02_000032_add_remaining_fix_time_to_sla_task_pauses_table',
         ];
+
+        // Prefer the original historical aliases when retaining migration batches.
+        $aliases['2026_10_13_112210_create_users_details_table'] = $prefixes['users_details'];
+        $aliases['2026_10_21_191002_create_engineer_management_table'] = $prefixes['engineer_management'];
+        $aliases['2026_10_21_191003_create_skills_table'] = $prefixes['skills'];
+        $aliases['2026_10_21_191004_create_engineer_skills_table'] = $prefixes['engineer_skills'];
+        $aliases['2026_10_21_191005_create_certificate_table'] = $prefixes['certificate'];
+        $aliases['2026_10_21_191006_create_engineer_certification_table'] = $prefixes['engineer_certification'];
 
         for ($n = 10; $n <= 33; $n++) {
             $names = [
