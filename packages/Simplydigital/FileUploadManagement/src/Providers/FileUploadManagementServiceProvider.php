@@ -86,11 +86,6 @@ class FileUploadManagementServiceProvider extends ServiceProvider
             ], 'fileupload-config');
 
             $this->publishes([
-                __DIR__ . '/../../database/migrations'
-                    => database_path('migrations'),
-            ], 'fileupload-migrations');
-
-            $this->publishes([
                 __DIR__ . '/../Resources/views'
                     => resource_path('views/vendor/fileupload'),
             ], 'fileupload-views');

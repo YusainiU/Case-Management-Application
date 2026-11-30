@@ -2,127 +2,55 @@
 
 namespace Tests\Unit;
 
-use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
-use Mail;
-use Simplydigital\CaseManagement\Models\tickets;
-use Simplydigital\NotificationManagement\Notifications\DTO\EmailRecipient;
-use Simplydigital\NotificationManagement\Notifications\DTO\NotificationData;
-use Simplydigital\NotificationManagement\Notifications\DTO\NotificationViewData;
+use Simplydigital\NotificationManagement\Enums\NotificationStatus;
 use Simplydigital\NotificationManagement\Notifications\Jobs\SendNotificationJob;
 use Simplydigital\NotificationManagement\Notifications\Services\NotificationService;
+use Tests\Support\CreatesNotificationFixtures;
 use Tests\TestCase;
 
 class NotificationServiceTest extends TestCase
 {
-    /**
-     * A basic unit test example.
-     */
-    private function buildTestData()
+    use RefreshDatabase, CreatesNotificationFixtures;
+
+    public function test_using_raw_mail(): void
     {
-        $case = tickets::find(1);
-        $createdBy = User::find(7, '*');
-
-        $em1 = 'yusaini.usulludin@simplydigital.com';
-        $em2 = 'yusaini.usulludin@example.com';
-        $em3 = 'rick.pearce@simplydigital.com';
-        $em4 = 'joen@example.com';
-
-        $to = [
-            new EmailRecipient(
-                email: $em1,
-                name: 'Yusaini Usullidin'),
-        ];
-
-        $cc = [
-            new EmailRecipient(
-                email: $em1,
-                name: 'Yusaini Usullidin'),
-            new EmailRecipient(
-                email: $em2,
-                name: 'Yusaini Usullidin'),
-        ];
-
-        $bcc = [
-            new EmailRecipient(
-                email: $em3,
-                name: 'Rick Pearce'),
-            new EmailRecipient(
-                email: $em4,
-                name: 'Joe Blogg'),
-        ];
-
-        // $service = new NotificationService;
-
-        $payload = new NotificationViewData(
-            subject: 'Test Notification',
-            greeting: 'Welcome Test # 2',
-            intro: 'This is a test email # 2',
-            details: [
-                'Customer' => 'ABC Ltd',
-                'Engineer' => 'Simon Jones',
-                'Reference' => 'LOG-000552',
-                'Priority' => 'Urgent',
-            ],
-            body: 'Please review this service log immediately.',
-            actionText: 'Open Service Log',
-        );
-
-        $data = new NotificationData(
-            subject: 'Test Notification',
-            to: $to,
-            viewData: $payload,
-            trigger: $case,
-            cc: $cc,
-            bcc: $bcc,
-            // scheduledAt:Carbon::now()->toString(),
-            createdBy: $createdBy,
-        );
-
-        return $data;
-    }
-
-    public function test_using_raw_mail()
-    {
-        // Send raw text email
-        Mail::raw('This is the email body', function ($message) {
-            $message->to('text@example.com')
-                ->subject('Test Email');
+        $mailer = Mail::mailer('array');
+        $transport = $mailer->getSymfonyTransport();
+        $transport->flush();
+        $mailer->raw('This is the email body', function ($message) {
+            $message->to('text@example.com')->subject('Test Email');
         });
-
+        $this->assertCount(1, $transport->messages());
+        $email = $transport->messages()->first()->getOriginalMessage();
+        $this->assertSame('Test Email', $email->getSubject());
+        $this->assertSame('text@example.com', $email->getTo()[0]->getAddress());
+        $this->assertSame('This is the email body', $email->getTextBody());
     }
 
     public function test_notification(): void
     {
-
-        // !! IMPORTANT !!
-        // For this to work permanently change in phpunit.xml:
-        // <env name="MAIL_MAILER" value="smtp"/>
-
-        $service = new NotificationService;
-        $data = $this->buildTestData();
-
-        // Use the service to send email
-        $notification = $service->send($data);
-
-        // Wait a moment for the email to send
-        sleep(2);
-
-        $this->assertNotNull($notification);
-
+        Queue::fake();
+        $data = $this->notificationData();
+        $notification = app(NotificationService::class)->send($data);
+        $this->assertDatabaseHas('notifications', [
+            'id' => $notification->id,
+            'subject' => $data->subject,
+            'trigger_id' => $data->trigger->id,
+            'created_by' => $data->createdBy->id,
+            'status' => NotificationStatus::Queued->value,
+        ]);
+        $this->assertCount(3, $notification->notificationRecipients);
     }
 
-    public function test_mail_with_queue()
+    public function test_mail_with_queue(): void
     {
-        $data = $this->buildTestData();
-        $service = new NotificationService;
         Queue::fake();
-        $notification = $service->send($data);
-        Queue::assertPushed(
-            SendNotificationJob::class,
-            function ($job) use ($notification) {
-                return $job->notification->is($notification);
-            }
-        );
+        $notification = app(NotificationService::class)->send($this->notificationData());
+        Queue::assertPushedOn('notifications', SendNotificationJob::class, function ($job) use ($notification) {
+            return $job->notification->is($notification) && $job->afterCommit === true;
+        });
     }
 }

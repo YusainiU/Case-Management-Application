@@ -29,7 +29,7 @@ class CustomerPortalTest extends TestCase
     public function test_guest_is_redirected_to_login_from_customer_portal(): void
     {
         $this->get(route('portal.dashboard'))
-            ->assertRedirect(route('login'));
+            ->assertRedirect(url('/portal/login'));
     }
 
     #[DataProvider('invalidPortalMemberships')]

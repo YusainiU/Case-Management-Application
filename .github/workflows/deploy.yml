@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   prepare-release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
@@ -200,6 +201,10 @@ jobs:
 
           echo "Previous live release: $OLD_RELEASE"
           echo "New release: $RELEASE"
+
+          echo "Checking migration history before activation..."
+          cd "$RELEASE"
+          php8.5 artisan migrations:check-deployment
 
           echo "Activating new release..."
 
