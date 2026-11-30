@@ -54,7 +54,42 @@ class ReconcilePackageMigrationHistoryTest extends TestCase
             $this->artisan('migrations:reconcile-packages')->assertExitCode(0);
             $this->assertEquals($before, DB::table('migrations')->orderBy('id')->get()->toArray());
 
-            $this->artisan('migrations:reconcile-packages', ['--apply' => true])->assertExitCode(0);
+            $this->artisan('migrations:reconcile-packages', ['--apply' => true])->assertExitCode(1);
+            $this->assertEquals($before, DB::table('migrations')->orderBy('id')->get()->toArray());
+
+            $migrator = \Mockery::mock(\Illuminate\Database\Migrations\Migrator::class);
+            $migrator->shouldReceive('paths')->andReturn([]);
+            $migrator->shouldReceive('getMigrationFiles')->andReturn(array_fill_keys(
+                [...array_keys($groups), 'unrelated_migration'], 'fixture.php'
+            ));
+            $this->app->instance('migrator', $migrator);
+            $this->artisan('migrations:reconcile-packages', [
+                '--apply' => true, '--confirm-database' => ':memory:',
+            ])->assertExitCode(1);
+            $this->assertEquals($before, DB::table('migrations')->orderBy('id')->get()->toArray());
+
+            // Exercise bookkeeping with a mocked schema verifier, not a real MySQL backup.
+            $dir = sys_get_temp_dir().'/reconcile-'.bin2hex(random_bytes(8));
+            mkdir($dir, 0700);
+            $backup = $dir.'/:memory:-fixture.sql.gz';
+            file_put_contents($backup, gzencode('fixture'));
+            file_put_contents($backup.'.sha256', hash_file('sha256', $backup).'  '.basename($backup));
+            $this->app[\Illuminate\Contracts\Console\Kernel::class]->registerCommand(
+                new class extends \Illuminate\Console\Command {
+                    protected $signature = 'migrations:verify-packages {--reference=}';
+                    public function handle(): int { return self::SUCCESS; }
+                }
+            );
+            try {
+                $this->artisan('migrations:reconcile-packages', [
+                    '--apply' => true, '--confirm-database' => ':memory:',
+                    '--reference' => 'fixture', '--backup' => $backup,
+                ])->assertExitCode(0);
+            } finally {
+                unlink($backup.'.sha256');
+                unlink($backup);
+                rmdir($dir);
+            }
             $this->assertEqualsCanonicalizing(
                 [...array_keys($groups), 'unrelated_migration'],
                 DB::table('migrations')->pluck('migration')->all()
