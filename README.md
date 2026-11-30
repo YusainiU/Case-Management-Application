@@ -207,6 +207,18 @@ chmod u+x install-case-management.sh
 
 It **does not** automatically migrate/seed your database, publish assets, or configure a production server. Complete those steps when prompted, then use `composer run dev` locally. See the [Guided Local Deployment Guide](docs/GUIDED_LOCAL_DEPLOYMENT.md) for a detailed walkthrough.
 
+## Apache deployment and permission recovery
+
+For a dedicated manual Apache checkout, see the [Manual Deployment Permissions Guide](docs/MANUAL_DEPLOYMENT_PERMISSIONS.md) for safe updates and recovery from permission-related HTTP 500 errors.
+
+If the Apache error log reports permission denied, inspect the affected paths and run the recovery utility as the application owner:
+
+```bash
+bash scripts/restore-permissions.sh
+```
+
+The utility prompts for the owner and application directory, requires explicit confirmation, and verifies Composer autoload and Laravel startup as www-data (PHP 8.5). Database migration verification is optional. Do not use it on shared storage or automated release directories, and never use chmod 777 as a workaround.
+
 ## Requirements
 
 Before running the project, ensure you have:
