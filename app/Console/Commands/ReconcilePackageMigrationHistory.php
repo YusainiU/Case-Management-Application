@@ -38,6 +38,12 @@ class ReconcilePackageMigrationHistory extends Command
         ];
 
         $aliases = [
+            '2026_10_13_112210_create_users_details_table' => $prefixes['users_details'],
+            '2026_10_21_191002_create_engineer_management_table' => $prefixes['engineer_management'],
+            '2026_10_21_191003_create_skills_table' => $prefixes['skills'],
+            '2026_10_21_191004_create_engineer_skills_table' => $prefixes['engineer_skills'],
+            '2026_10_21_191005_create_certificate_table' => $prefixes['certificate'],
+            '2026_10_21_191006_create_engineer_certification_table' => $prefixes['engineer_certification'],
             '2025_12_22_104411_create_engineer_management_table' => $prefixes['engineer_management'],
             '2025_12_22_104412_create_skills_table' => $prefixes['skills'],
             '2025_12_22_104413_create_engineer_skills_table' => $prefixes['engineer_skills'],
