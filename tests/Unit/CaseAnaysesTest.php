@@ -17,12 +17,33 @@ use Tests\TestCase;
 
 class CaseAnaysesTest extends TestCase
 {
-    /**
-     * A basic feature test example.
-     */
+    use \Illuminate\Foundation\Testing\RefreshDatabase;
+
+    private function createCase(): tickets
+    {
+        $customer = \Simplydigital\CaseManagement\Models\Customer::factory()->create();
+        $creator = User::factory()->create();
+
+        foreach (['case.view', 'ai.case_assistant.analyze'] as $permission) {
+            \Spatie\Permission\Models\Permission::findOrCreate($permission, 'web');
+        }
+
+        return tickets::query()->create([
+            'customer_id' => $customer->id,
+            'created_by' => $creator->id,
+            'category' => \Simplydigital\CaseManagement\Enums\CaseCategory::Failure->value,
+            'source' => \Simplydigital\CaseManagement\Enums\CaseSource::Email->value,
+            'state' => \Simplydigital\CaseManagement\Enums\CaseState::Open->value,
+            'short_description' => 'Test network issue',
+            'description' => 'Test connection failure',
+            'contact_telephone' => '',
+            'contact_email' => $creator->email,
+        ]);
+    }
+
     public function test_user_without_ai_permission_cannot_analyze_case(): void
     {
-        $case = tickets::findOrFail(8);
+        $case = $this->createCase();
 
         $user = User::factory()->create();
 
@@ -43,7 +64,7 @@ class CaseAnaysesTest extends TestCase
 
     public function test_user_with_ai_permission_can_analyze_case(): void
     {
-        $case = tickets::findOrFail(8);
+        $case = $this->createCase();
 
         $user = User::factory()->create();
 
@@ -59,7 +80,7 @@ class CaseAnaysesTest extends TestCase
             $case
         );
 
-        $this->assertTrue(true);
+        $this->assertTrue(Gate::allows('case-assistant.analyze', $case));
     }
 
     public function test_case_assistant_returns_structured_result(): void
@@ -122,7 +143,7 @@ class CaseAnaysesTest extends TestCase
     {
         Queue::fake();
 
-        $case = tickets::findOrFail(8);
+        $case = $this->createCase();
 
         $user = User::factory()->create();
 
@@ -151,6 +172,10 @@ class CaseAnaysesTest extends TestCase
 
     public function test_it_can_call_openai(): void
     {
+        if (getenv('RUN_LIVE_AI_TESTS') !== '1') {
+            $this->markTestSkipped('Live AI integration requires RUN_LIVE_AI_TESTS=1.');
+        }
+
         $ai = app(AIService::class);
 
         $result = $ai->generate(
@@ -159,6 +184,5 @@ class CaseAnaysesTest extends TestCase
 
         $this->assertNotEmpty($result);
 
-        dump($result);
     }
 }
