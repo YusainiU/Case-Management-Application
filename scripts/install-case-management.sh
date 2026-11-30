@@ -213,6 +213,7 @@ fi
 ok 'Composer dependencies, npm dependencies, and frontend build completed.'
 
 step '4/5 — Prepare Laravel environment (no secrets requested)'
+(
 umask 077
 if [[ -f .env ]]; then
   warn '.env already exists. Keeping it unchanged.'
@@ -263,6 +264,8 @@ ENVFILE
     ok 'Created starter .env.'
   fi
 fi
+
+)
 
 if ! grep -Eq '^APP_KEY=base64:' .env; then
   say 'Generating APP_KEY for this local installation.'
