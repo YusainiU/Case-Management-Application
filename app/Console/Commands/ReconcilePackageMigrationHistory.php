@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
  */
 class ReconcilePackageMigrationHistory extends Command
 {
-    protected $signature = 'migrations:reconcile-packages {--apply : Write changes after reviewing a dry run}';
+    protected $signature = 'migrations:reconcile-packages {--apply : Write changes after reviewing a dry run} {--confirm-database= : Exact target database name} {--reference= : Clean MySQL reference database} {--backup= : Absolute path to verified SQL gzip backup}';
 
     protected $description = 'Reconcile legacy published migration names with package-owned migrations';
 
@@ -155,7 +155,54 @@ class ReconcilePackageMigrationHistory extends Command
             $this->warn('Dry run only. Back up the database and inspect the plan before --apply.');
             return self::SUCCESS;
         }
-        DB::transaction(function () use ($changes, $legacyDuplicates): void {
+        $connection = DB::connection();
+        $database = $connection->getDatabaseName();
+        if ($this->option('confirm-database') !== $database) {
+            $this->error('Explicit --confirm-database matching the active database is required.');
+            return self::FAILURE;
+        }
+
+        $files = array_keys(app('migrator')->getMigrationFiles(array_merge(
+            [database_path('migrations')], app('migrator')->paths()
+        )));
+        $projected = array_values(array_diff($recorded, array_keys($changes), $legacyDuplicates));
+        $projected = array_merge($projected, array_values($changes));
+        if (! $files || array_diff($files, $projected) || array_diff($projected, $files)
+            || count($projected) !== count(array_unique($projected))
+            || count($recorded) !== count(array_unique($recorded))) {
+            $this->error('Unrecognised, missing or duplicate migration history. No changes made.');
+            return self::FAILURE;
+        }
+
+        $backup = $this->option('backup');
+        if (! is_string($backup) || ! str_starts_with($backup, DIRECTORY_SEPARATOR)
+            || ! is_file($backup) || ! is_readable($backup)
+            || ! str_starts_with(basename($backup), $database.'-')
+            || ! str_ends_with($backup, '.sql.gz')
+            || ! is_readable($backup.'.sha256')) {
+            $this->error('Supply a readable database backup and checksum using --backup.');
+            return self::FAILURE;
+        }
+        $checksum = trim((string) file_get_contents($backup.'.sha256'));
+        $digest = hash_file('sha256', $backup);
+        if (! preg_match('/^([a-f0-9]{64})\\s+(.+)$/D', $checksum, $match)
+            || $match[2] !== basename($backup) || ! is_string($digest)
+            || ! hash_equals($match[1], $digest)) {
+            $this->error('Backup checksum verification failed.');
+            return self::FAILURE;
+        }
+        if ($this->call('migrations:verify-packages', ['--reference' => $this->option('reference')]) !== self::SUCCESS) {
+            $this->error('Schema verification failed. No changes made.');
+            return self::FAILURE;
+        }
+
+        DB::transaction(function () use ($changes, $legacyDuplicates, $recorded): void {
+            $current = DB::table('migrations')->lockForUpdate()->pluck('migration')->all();
+            sort($current);
+            sort($recorded);
+            if ($current !== $recorded) {
+                throw new \RuntimeException('Migration history changed during verification.');
+            }
             foreach ($changes as $old => $new) {
                 DB::table('migrations')->where('migration', $old)->update(['migration' => $new]);
             }
